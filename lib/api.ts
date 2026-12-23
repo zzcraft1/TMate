@@ -1,3 +1,4 @@
+import { harmony, mapsDisabled } from './distribution.ts';
 import {
   ANDROID_NAS_ORIGIN,
   isAndroidApp,
@@ -34,7 +35,9 @@ export type Connection = {
 
 export const DEFAULT_SAAS_URL = 'https://tmate.cloud';
 
-export function connectionMode(connection: Connection | null): ConnectionMode | null {
+export function connectionMode(
+  connection: Connection | null,
+): ConnectionMode | null {
   if (!connection) return null;
   return connection.mode ?? 'server';
 }
@@ -83,7 +86,8 @@ export function normalizeBase(
     throw new Error('服务地址不能包含账号、密码或查询参数');
   // Browser HTTP is same-origin only. Android additionally permits one NAS
   // origin through native networking; public sites and iOS still require HTTPS.
-  const sameLanOrigin = isPrivateIpv4(url.hostname) && url.origin === pageOrigin;
+  const sameLanOrigin =
+    isPrivateIpv4(url.hostname) && url.origin === pageOrigin;
   const androidNas =
     androidNative &&
     !!androidHttpOrigin &&
@@ -91,10 +95,11 @@ export function normalizeBase(
     url.pathname === '/';
   if (
     url.protocol !== 'https:' &&
-    !(
-      url.protocol === 'http:' &&
-      (isLoopback(url.hostname) || sameLanOrigin || androidNas)
-    )
+    (harmony ||
+      !(
+        url.protocol === 'http:' &&
+        (isLoopback(url.hostname) || sameLanOrigin || androidNas)
+      ))
   )
     throw new Error(
       '请使用 HTTPS；明文 HTTP 仅支持本机、同源局域网网页或受信任局域网配置地址',
@@ -114,15 +119,17 @@ export function normalizeGrafanaBase(
   const url = new URL(trimmed);
   if (url.username || url.password || url.search || url.hash)
     throw new Error('Grafana 地址不能包含账号、密码或查询参数');
-  const sameLanOrigin = isPrivateIpv4(url.hostname) && url.origin === pageOrigin;
+  const sameLanOrigin =
+    isPrivateIpv4(url.hostname) && url.origin === pageOrigin;
   const androidNas =
     androidNative && !!androidHttpOrigin && url.origin === androidHttpOrigin;
   if (
     url.protocol !== 'https:' &&
-    !(
-      url.protocol === 'http:' &&
-      (isLoopback(url.hostname) || sameLanOrigin || androidNas)
-    )
+    (harmony ||
+      !(
+        url.protocol === 'http:' &&
+        (isLoopback(url.hostname) || sameLanOrigin || androidNas)
+      ))
   )
     throw new Error(
       'Grafana 地址请使用 HTTPS；明文 HTTP 仅支持本机、同源局域网网页或受信任局域网配置地址',
@@ -135,6 +142,8 @@ export async function api<T>(
   path: string,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (mapsDisabled && /\/map(?:[/?#]|$)/.test(path))
+    throw new Error('数据服务暂时不可用，请检查连接后重试');
   const controller = new AbortController();
   const forwardAbort = () => controller.abort();
   if (signal?.aborted) controller.abort();
@@ -194,7 +203,7 @@ export async function api<T>(
       if (response.status === 403 && connection.mode === 'saas')
         throw new Error('当前云服务账号权限已失效或无权访问，请检查账号状态');
       if (response.status === 429) throw new Error('请求较多，请稍后刷新');
-      if (path.includes('/map?')) {
+      if (!mapsDisabled && path.includes('/map?')) {
         const data = (await response.json().catch(() => null)) as {
           error?: unknown;
         } | null;

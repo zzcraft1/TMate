@@ -1,4 +1,6 @@
 'use client';
+import { harmony, mapsDisabled } from '@/lib/distribution';
+import { harmonyNotify } from '@/lib/harmony-bridge';
 import { LanguageProvider, useI18n, useLocaleFormat } from '@/lib/i18n';
 import {
   displayError,
@@ -96,6 +98,7 @@ declare global {
 
 const subscribeNoop = () => () => {};
 const getNativeTabBarClient = () =>
+  harmony ||
   isIosApp() ||
   (typeof window !== 'undefined' && window.__TMATE_NATIVE_TAB_BAR__ === true);
 const getNativeTabBarServer = () => false;
@@ -188,7 +191,7 @@ function Application() {
     'tmate-map-provider',
     'osm',
   );
-  const usingTmateCloud = isTmateCloudConnection(connection);
+  const usingTmateCloud = !mapsDisabled && isTmateCloudConnection(connection);
   const mapProvider: MapProvider = usingTmateCloud
     ? 'amap'
     : storedMapProvider === 'amap'
@@ -199,7 +202,8 @@ function Application() {
     'osm',
   );
   const osmStyle: OsmStyle = storedOsmStyle === 'voyager' ? 'voyager' : 'osm';
-  const [amapKey, setAmapKey] = useDevicePreference('tmate-amap-key', '');
+  const [storedAmapKey, setAmapKey] = useDevicePreference('tmate-amap-key', '');
+  const amapKey = mapsDisabled ? '' : storedAmapKey;
   const [autoCheckUpdate, setAutoCheckUpdate] = useDevicePreference(
     'tmate-auto-check-update',
     'on',
@@ -332,7 +336,10 @@ function Application() {
       stale: query.isError,
     };
   }, [data, days, connection, query.isError]);
-  useEffect(() => registerSummaryTool(() => snapshot.current), []);
+  useEffect(
+    () => (harmony ? undefined : registerSummaryTool(() => snapshot.current)),
+    [],
+  );
   useEffect(() => {
     const controller = new AbortController();
     let mounted = true;
@@ -498,7 +505,7 @@ function Application() {
 
   useEffect(() => {
     if (!nativeTabBar || typeof window === 'undefined') return;
-    window.webkit?.messageHandlers?.tmateNativeNav?.postMessage({
+    const state = {
       tab,
       locked: booting,
       canGoBack: modalDetailOpen,
@@ -507,8 +514,18 @@ function Application() {
         ['back', t('返回')],
         ['backHint', t('关闭详情并返回主页面')],
       ]),
-    });
-  }, [nativeTabBar, tab, booting, modalDetailOpen, t]);
+    };
+    if (harmony) {
+      if (window.tmateHarmony)
+        harmonyNotify('navigation', {
+          tab,
+          locked: booting,
+          detail: modalDetailOpen,
+          keyboard: keyboardHeight !== undefined,
+          labels: nav.map(({ label }) => t(label)),
+        });
+    } else window.webkit?.messageHandlers?.tmateNativeNav?.postMessage(state);
+  }, [nativeTabBar, tab, booting, modalDetailOpen, keyboardHeight, t]);
 
   useEffect(() => {
     if (!nativeTabBar || typeof window === 'undefined') return;

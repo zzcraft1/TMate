@@ -1,4 +1,5 @@
 'use client';
+import { harmony, mapsDisabled } from '@/lib/distribution';
 import { useI18n } from '@/lib/i18n';
 import { useState, type CSSProperties, type SubmitEvent } from 'react';
 import {
@@ -18,8 +19,8 @@ import {
 } from 'lucide-react';
 import {
   allowVehicleAccess,
-  isXiaomi,
-  showXiaomiPolicy,
+  hasNativePrivacy,
+  showNativePolicy,
 } from '@/lib/xiaomi-privacy';
 import { PrivacyPolicyDialog } from './privacy-policy-dialog';
 import { Button } from '@/components/ui/button';
@@ -186,7 +187,7 @@ export function ConnectionSettings({
     connection?.grafana?.datasource?.uid ?? '',
   );
   const [rememberGrafana, setRememberGrafana] = useState(
-    nativeApp && !isXiaomi(),
+    nativeApp && !hasNativePrivacy(),
   );
 
   // Multi-tenant SaaS form state
@@ -208,7 +209,9 @@ export function ConnectionSettings({
   );
   const [saasPassword, setSaasPassword] = useState('');
   const [saasToken, setSaasToken] = useState('');
-  const [rememberSaas, setRememberSaas] = useState(nativeApp && !isXiaomi());
+  const [rememberSaas, setRememberSaas] = useState(
+    nativeApp && !hasNativePrivacy(),
+  );
 
   // Legacy self-hosted TMate server form state
   const [savedBase, saveBase] = useDevicePreference('voltlog-service', '');
@@ -237,7 +240,8 @@ export function ConnectionSettings({
   let displayedPrice = electricityPrice;
   try {
     const storedPrice = parseElectricityPrice(electricityPrice);
-    displayedPrice = storedPrice === null ? '' : priceFormatter.format(storedPrice);
+    displayedPrice =
+      storedPrice === null ? '' : priceFormatter.format(storedPrice);
   } catch {
     // Keep an invalid stored value editable until the user replaces it.
   }
@@ -468,11 +472,13 @@ export function ConnectionSettings({
 
   const settingsTabs = [
     { id: 'source', label: t('数据源'), icon: Cable },
-    { id: 'map', label: t('地图'), icon: MapPin },
+    ...(mapsDisabled
+      ? []
+      : [{ id: 'map' as const, label: t('地图'), icon: MapPin }]),
     { id: 'display', label: t('显示'), icon: SlidersHorizontal },
     {
       id: 'version',
-      label: allowUpdateCheck || isXiaomi() ? t('版本') : t('关于'),
+      label: allowUpdateCheck || hasNativePrivacy() ? t('版本') : t('关于'),
       icon: Smartphone,
       badge: allowUpdateCheck && Boolean(updateResult?.hasUpdate),
     },
@@ -491,6 +497,7 @@ export function ConnectionSettings({
         style={
           {
             '--settings-tab-index': activeSettingsIndex,
+            '--settings-tab-count': settingsTabs.length,
           } as CSSProperties
         }
       >
@@ -991,7 +998,7 @@ export function ConnectionSettings({
           </div>
         )}
 
-        {settingsTab === 'map' && (
+        {!mapsDisabled && settingsTab === 'map' && (
           <div
             id="settings-panel-map"
             role="tabpanel"
@@ -1233,7 +1240,9 @@ export function ConnectionSettings({
                       ? 'Android'
                       : appInfo?.platform === 'ios'
                         ? 'iOS'
-                        : t('网页预览')}
+                        : harmony
+                          ? 'HarmonyOS'
+                          : t('网页预览')}
                   </p>
                 </div>
                 {allowUpdateCheck && onCheckUpdate && (
@@ -1379,21 +1388,23 @@ export function ConnectionSettings({
                   type="button"
                   className="settings-legal-button"
                   onClick={() => {
-                    if (isXiaomi()) void showXiaomiPolicy(language);
+                    if (hasNativePrivacy()) void showNativePolicy(language);
                     else setPrivacyOpen(true);
                   }}
                 >
                   <FileText size={14} />
                   <span>{t('隐私政策与数据说明')}</span>
                 </button>
-                <a
-                  href="https://github.com/teslamate-org/teslamate"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {' '}
-                  {t('TeslaMate 开源项目 ↗')}{' '}
-                </a>
+                {!harmony && (
+                  <a
+                    href="https://github.com/teslamate-org/teslamate"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {' '}
+                    {t('TeslaMate 开源项目 ↗')}{' '}
+                  </a>
+                )}
               </div>
 
               <p className="settings-disclaimer">
@@ -1409,10 +1420,12 @@ export function ConnectionSettings({
           </div>
         )}
       </div>
-      <PrivacyPolicyDialog
-        open={privacyOpen}
-        onClose={() => setPrivacyOpen(false)}
-      />
+      {!mapsDisabled && (
+        <PrivacyPolicyDialog
+          open={privacyOpen}
+          onClose={() => setPrivacyOpen(false)}
+        />
+      )}
     </div>
   );
 }

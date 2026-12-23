@@ -1,4 +1,5 @@
 'use client';
+import { mapsDisabled } from '@/lib/distribution';
 import { useI18n, useLocaleFormat } from '@/lib/i18n';
 import { translateDisplayError } from '@/lib/localized-errors';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -538,7 +539,12 @@ export function RecordList({
                   : visibleCharges.length,
               )
             : kind === 'drives'
-              ? t('已载入 {0} 条 · 点击看地图与曲线', visibleDrives.length)
+              ? t(
+                  mapsDisabled
+                    ? '已载入 {0} 条'
+                    : '已载入 {0} 条 · 点击看地图与曲线',
+                  visibleDrives.length,
+                )
               : t('已载入 {0} 条 · 点击看充电曲线', visibleCharges.length)}
         </span>
       </div>

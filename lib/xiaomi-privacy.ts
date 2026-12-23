@@ -1,3 +1,5 @@
+import { harmonyCall, harmonyNotify } from './harmony-bridge.ts';
+import { harmony, mapsDisabled } from './distribution.ts';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const privacy = registerPlugin<{
@@ -7,19 +9,22 @@ const privacy = registerPlugin<{
   }): Promise<{ allowed: boolean }>;
 }>('XiaomiPrivacy');
 
-export const isXiaomi = () => Capacitor.isPluginAvailable('XiaomiPrivacy');
+export const hasNativePrivacy = () =>
+  mapsDisabled || Capacitor.isPluginAvailable('XiaomiPrivacy');
 
 export async function allowVehicleAccess(language?: string) {
-  if (!isXiaomi()) return true;
+  if (!hasNativePrivacy()) return true;
   try {
+    if (harmony) return await harmonyCall<boolean>('vehicle', { language });
     return (await privacy.requestVehicleAccess({ language })).allowed === true;
   } catch {
     return false;
   }
 }
 
-export async function showXiaomiPolicy(language: string) {
+export async function showNativePolicy(language: string) {
   try {
+    if (harmony) return harmonyNotify('policy', { language });
     await privacy.showPolicy({ language });
   } catch {
     // The native dialog reports load failures in the selected language.
